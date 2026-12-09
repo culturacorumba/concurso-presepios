@@ -1,0 +1,69 @@
+# Publica o site no GitHub Pages a cada atualização da branch main.
+# Configuração (uma vez): Settings → Pages → Source: "GitHub Actions"
+# e as variáveis em Settings → Secrets and variables → Actions → Variables (ver README).
+name: Publicar no GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Configurar Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - run: npm ci
+
+      - name: Gerar o site estático
+        run: npm run build
+        env:
+          # Endereço do app da Web do Apps Script (termina em /exec)
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          # Opcional: "1" publica a versão de demonstração (dados fictícios no navegador), útil antes de ter a planilha.
+          NEXT_PUBLIC_DEMO_MODE: ${{ vars.NEXT_PUBLIC_DEMO_MODE }}
+          # Subpasta e endereço vêm do próprio GitHub Pages; só defina as variáveis para sobrescrever.
+          NEXT_PUBLIC_BASE_PATH: ${{ vars.NEXT_PUBLIC_BASE_PATH != '' && vars.NEXT_PUBLIC_BASE_PATH || steps.pages.outputs.base_path }}
+          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL != '' && vars.NEXT_PUBLIC_SITE_URL || steps.pages.outputs.base_url }}
+
+      - name: Conferir configuração
+        run: |
+          if [ "${{ vars.NEXT_PUBLIC_DEMO_MODE }}" = "1" ] && [ -z "${{ vars.NEXT_PUBLIC_API_URL }}" ]; then
+            echo "::notice::Publicado em MODO DEMONSTRAÇÃO (dados fictícios, nada vai para a planilha)."
+          elif [ -z "${{ vars.NEXT_PUBLIC_API_URL }}" ]; then
+            echo "::warning::NEXT_PUBLIC_API_URL não definida — o site publicado vai mostrar 'Plataforma em configuração'."
+          fi
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar
+        id: deployment
+        uses: actions/deploy-pages@v4
