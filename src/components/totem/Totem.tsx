@@ -9,7 +9,7 @@ import { useDados } from "@/lib/cliente/dados";
 import { MARCAS_ARQUIVO } from "@/lib/padroes";
 import { horarioCurto, dataPorExtenso, horaCurta } from "@/lib/tempo";
 import type { Categoria, DadosPublicos, Presepio, ProblemaCodigo } from "@/lib/tipos";
-import { NOME_CATEGORIA } from "@/lib/tipos";
+import { NENHUM, NOME_CATEGORIA } from "@/lib/tipos";
 import { Teclado } from "./Teclado";
 
 /**
@@ -355,7 +355,8 @@ function Escolha({
   const d = somenteDigitos(cpf);
   const cpfOculto = `••••-${d.slice(4)}`;
   const codigo = (id: string | null) => presepios.find((p) => p.id === id)?.codigo;
-  const pronto = Boolean(escolhas.tradicional && escolhas.tematico);
+  const pronto = Boolean(escolhas.tradicional && escolhas.tematico) && !(escolhas.tradicional === NENHUM && escolhas.tematico === NENHUM);
+  const ambosNenhum = escolhas.tradicional === NENHUM && escolhas.tematico === NENHUM;
 
   return (
     <main className="flex min-h-dvh flex-col bg-linho pb-[7.5rem]">
@@ -370,13 +371,31 @@ function Escolha({
 
       {(["tradicional", "tematico"] as Categoria[]).map((cat) => (
         <section key={cat} className="px-3 pt-3 md:px-6" aria-labelledby={`t-${cat}`}>
-          <h2 id={`t-${cat}`} className="mb-2 flex items-baseline gap-3 text-[clamp(1.15rem,2.6vh,1.5rem)] font-extrabold text-vermelho italic">
-            {NOME_CATEGORIA[cat]}
-            <span className="text-[0.85rem] font-bold tracking-wider text-tinta-suave uppercase not-italic">
-              {escolhas[cat] ? `escolhido: ${codigo(escolhas[cat])}` : "toque para escolher"}
-            </span>
-          </h2>
-          <div role="radiogroup" aria-labelledby={`t-${cat}`} className="grid grid-cols-4 gap-2.5 lg:grid-cols-7">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <h2 id={`t-${cat}`} className="flex items-baseline gap-3 text-[clamp(1.15rem,2.6vh,1.5rem)] font-extrabold text-vermelho italic">
+              {NOME_CATEGORIA[cat]}
+              <span className="text-[0.85rem] font-bold tracking-wider text-tinta-suave uppercase not-italic">
+                {escolhas[cat] === NENHUM ? "sem voto nesta categoria" : escolhas[cat] ? `escolhido: ${codigo(escolhas[cat])}` : "toque para escolher"}
+              </span>
+            </h2>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={escolhas[cat] === NENHUM}
+              onClick={() => aoEscolher(cat, NENHUM)}
+              className={`flex min-h-11 touch-manipulation items-center gap-2 rounded-md px-4 py-2 text-[0.95rem] font-bold ${
+                escolhas[cat] === NENHUM ? "bg-oliva text-papel" : "bg-papel text-oliva-escuro ring-2 ring-inset ring-oliva/60"
+              }`}
+            >
+              {escolhas[cat] === NENHUM && (
+                <svg aria-hidden width="18" height="18" viewBox="0 0 18 18">
+                  <path d="M3.5 9.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+              Não quero votar nesta categoria
+            </button>
+          </div>
+          <div role="radiogroup" aria-labelledby={`t-${cat}`} className={`grid grid-cols-4 gap-2.5 transition-opacity lg:grid-cols-7 ${escolhas[cat] === NENHUM ? "opacity-45" : ""}`}>
             {presepios
               .filter((p) => p.categoria === cat)
               .map((p) => {
@@ -428,9 +447,13 @@ function Escolha({
         <div className="mx-auto flex max-w-6xl items-center gap-3">
           <dl className="flex flex-1 gap-3">
             {(["tradicional", "tematico"] as Categoria[]).map((cat) => (
-              <div key={cat} className={`min-w-0 flex-1 rounded-md px-3 py-1.5 text-center ${escolhas[cat] ? "bg-vermelho-claro" : "bg-linho-escuro"}`}>
+              <div key={cat} className={`min-w-0 flex-1 rounded-md px-3 py-1.5 text-center ${escolhas[cat] === NENHUM ? "bg-oliva/15" : escolhas[cat] ? "bg-vermelho-claro" : "bg-linho-escuro"}`}>
                 <dt className="truncate text-[0.72rem] font-bold uppercase tracking-wider text-tinta-suave">{cat === "tradicional" ? "Tradicional" : "Temático"}</dt>
-                <dd className={`text-[1.6rem] leading-tight font-extrabold ${escolhas[cat] ? "text-vermelho" : "text-tinta-suave/40"}`}>{codigo(escolhas[cat]) ?? "—"}</dd>
+                {escolhas[cat] === NENHUM ? (
+                  <dd className="flex h-[2.4rem] items-center justify-center text-[1rem] leading-tight font-extrabold text-oliva-escuro">não votar</dd>
+                ) : (
+                  <dd className={`text-[1.6rem] leading-tight font-extrabold ${escolhas[cat] ? "text-vermelho" : "text-tinta-suave/40"}`}>{codigo(escolhas[cat]) ?? "—"}</dd>
+                )}
               </div>
             ))}
           </dl>
@@ -440,7 +463,7 @@ function Escolha({
             disabled={!pronto || enviando}
             className="h-[4.25rem] flex-[1.4] rounded-md bg-vermelho px-4 text-[clamp(1.05rem,2.6vh,1.35rem)] leading-tight font-extrabold uppercase tracking-[0.06em] text-papel shadow-[inset_0_-4px_0_rgba(0,0,0,0.18)] active:translate-y-px disabled:opacity-40"
           >
-            {enviando ? "Registrando…" : pronto ? "Confirmar voto" : "Escolha os dois"}
+            {enviando ? "Registrando…" : pronto ? "Confirmar voto" : ambosNenhum ? "Vote em ao menos uma" : "Escolha nas duas"}
           </button>
         </div>
       </div>
@@ -475,9 +498,9 @@ function TelaFinal({ tela, aoTerminar }: { tela: Extract<Tela, { tipo: "sucesso"
               Obrigado por fazer parte da magia do Jardim de Natal 2026 e valorizar a tradição dos presépios em nossa cidade!
             </p>
             <p className="mt-5 inline-block rounded-md bg-papel px-6 py-3 text-[1.2rem] text-tinta-suave ring-1 ring-linha">
-              Tradicional <strong className="text-vermelho">{tela.tradicional}</strong>
+              Tradicional <strong className="text-vermelho">{tela.tradicional || "não votou"}</strong>
               <span className="mx-3">·</span>
-              Temático <strong className="text-vermelho">{tela.tematico}</strong>
+              Temático <strong className="text-vermelho">{tela.tematico || "não votou"}</strong>
             </p>
           </>
         ) : (
@@ -486,7 +509,7 @@ function TelaFinal({ tela, aoTerminar }: { tela: Extract<Tela, { tipo: "sucesso"
             <h1 className="text-[clamp(2rem,5vh,3rem)] leading-tight font-extrabold text-oliva uppercase">Código já utilizado</h1>
             <DivisorEstrela className="mx-auto my-5 max-w-[240px]" />
             <p className="mx-auto max-w-[34ch] text-[clamp(1.15rem,2.6vh,1.45rem)] leading-relaxed text-tinta">
-              Este cartão já foi usado. Cada cartão vale um único voto, com uma escolha em cada categoria.
+              Este cartão já foi usado. Cada cartão vale um único voto.
             </p>
           </>
         )}

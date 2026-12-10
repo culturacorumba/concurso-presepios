@@ -11,10 +11,12 @@ export interface Classificado extends PresepioComVotos {
  * sinalizados — o regulamento não define critério de desempate, então o
  * sistema não aplica nenhum (casos omissos: Comissão Organizadora).
  */
-export function classificar(presepios: PresepioComVotos[], categoria: Categoria, totalParticipacoes: number): Classificado[] {
+/** Percentual calculado sobre os votos válidos da categoria (quem não votou nela fica de fora). */
+export function classificar(presepios: PresepioComVotos[], categoria: Categoria): Classificado[] {
   const lista = presepios
     .filter((p) => p.categoria === categoria)
     .sort((a, b) => b.votos - a.votos || a.codigo.localeCompare(b.codigo));
+  const totalCategoria = lista.reduce((s, p) => s + p.votos, 0);
   const contagem = new Map<number, number>();
   for (const p of lista) contagem.set(p.votos, (contagem.get(p.votos) ?? 0) + 1);
   let posicao = 0;
@@ -27,7 +29,7 @@ export function classificar(presepios: PresepioComVotos[], categoria: Categoria,
     return {
       ...p,
       posicao,
-      percentual: totalParticipacoes > 0 ? (p.votos / totalParticipacoes) * 100 : 0,
+      percentual: totalCategoria > 0 ? (p.votos / totalCategoria) * 100 : 0,
       empatado: (contagem.get(p.votos) ?? 0) > 1,
     };
   });

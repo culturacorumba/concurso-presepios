@@ -15,11 +15,13 @@ export function PainelInicio() {
   const { c, ap } = r.dados;
   const situacao = ap.situacao;
   const total = ap.totalParticipacoes;
-  const trad = classificar(ap.presepios, "tradicional", total);
-  const tema = classificar(ap.presepios, "tematico", total);
+  const trad = classificar(ap.presepios, "tradicional");
+  const tema = classificar(ap.presepios, "tematico");
   const somaTrad = trad.reduce((s, p) => s + p.votos, 0);
   const somaTema = tema.reduce((s, p) => s + p.votos, 0);
-  const consistente = somaTrad === total && somaTema === total;
+  const consistente = somaTrad <= total && somaTema <= total;
+  const brancoTrad = total - somaTrad;
+  const brancoTema = total - somaTema;
   const rs = ROTULO_SITUACAO[situacao];
 
   return (
@@ -53,9 +55,9 @@ export function PainelInicio() {
           <p className="font-bold text-oliva-escuro">{dataHora(c.votacaoFim)}</p>
         </div>
         <div className="rounded-lg bg-papel px-4 py-3 ring-1 ring-linha">
-          <p className="text-[0.85rem] font-semibold text-tinta-suave">Conferência</p>
+          <p className="text-[0.85rem] font-semibold text-tinta-suave">Não votaram na categoria</p>
           <p className={`font-bold ${consistente ? "text-oliva-escuro" : "text-vermelho"}`}>
-            {consistente ? "Participações = votos por categoria ✓" : "Divergência entre participações e votos"}
+            {consistente ? `Tradicional ${formatarNumero(brancoTrad)} · Temático ${formatarNumero(brancoTema)}` : "Divergência entre participações e votos"}
           </p>
         </div>
       </div>
@@ -66,10 +68,10 @@ export function PainelInicio() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Cartao titulo={NOME_CATEGORIA.tradicional} descricao="Votos por presépio · percentual sobre o total de participações">
+        <Cartao titulo={NOME_CATEGORIA.tradicional} descricao="Votos por presépio · percentual sobre os votos da categoria">
           <BarrasCategoria lista={trad} cor="vermelho" />
         </Cartao>
-        <Cartao titulo={NOME_CATEGORIA.tematico} descricao="Votos por presépio · percentual sobre o total de participações">
+        <Cartao titulo={NOME_CATEGORIA.tematico} descricao="Votos por presépio · percentual sobre os votos da categoria">
           <BarrasCategoria lista={tema} cor="oliva" />
         </Cartao>
       </div>

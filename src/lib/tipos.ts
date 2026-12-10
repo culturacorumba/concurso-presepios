@@ -2,6 +2,9 @@ export type Categoria = "tradicional" | "tematico";
 
 export const CATEGORIAS: Categoria[] = ["tradicional", "tematico"];
 
+/** Valor enviado quando a pessoa prefere não votar numa categoria (gravado em branco na planilha). */
+export const NENHUM = "nenhum";
+
 export const NOME_CATEGORIA: Record<Categoria, string> = {
   tradicional: "Presépio Tradicional",
   tematico: "Presépio Temático",

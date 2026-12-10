@@ -1,7 +1,7 @@
 import { configuracaoVazia, mesclarTextos } from "../padroes";
 import { calcularSituacao } from "../situacao";
 import { hojeLocal } from "../tempo";
-import type { Configuracao, ConfiguracaoPublica, Presepio, ProblemaCodigo } from "../tipos";
+import { NENHUM, type Configuracao, type ConfiguracaoPublica, type Presepio, type ProblemaCodigo } from "../tipos";
 import type { Api } from "./api";
 
 /**
@@ -93,8 +93,8 @@ function validar(e: Estado, voto: string, tablet: string | null): { problema: Pr
 function contar(e: Estado) {
   const votos = new Map<string, number>();
   for (const p of e.participacoes) {
-    votos.set(p.tradicional, (votos.get(p.tradicional) ?? 0) + 1);
-    votos.set(p.tematico, (votos.get(p.tematico) ?? 0) + 1);
+    if (p.tradicional) votos.set(p.tradicional, (votos.get(p.tradicional) ?? 0) + 1);
+    if (p.tematico) votos.set(p.tematico, (votos.get(p.tematico) ?? 0) + 1);
   }
   return {
     totalParticipacoes: e.participacoes.length,
@@ -126,7 +126,10 @@ export function apiDemonstracao(): Api {
       const e = ler();
       const v = validar(e, voto, tablet);
       if ("problema" in v) return { resultado: v.problema, dia: v.dia };
-      if (!e.presepios.some((p) => p.id === tradicional && p.categoria === "tradicional") || !e.presepios.some((p) => p.id === tematico && p.categoria === "tematico"))
+      tradicional = tradicional === NENHUM ? "" : tradicional;
+      tematico = tematico === NENHUM ? "" : tematico;
+      if (!tradicional && !tematico) return { resultado: "voto_invalido" };
+      if ((tradicional && !e.presepios.some((p) => p.id === tradicional && p.categoria === "tradicional")) || (tematico && !e.presepios.some((p) => p.id === tematico && p.categoria === "tematico")))
         return { resultado: "voto_invalido" };
       const em = new Date().toISOString();
       const cod = e.codigos.find((x) => x.codigo === v.ok.codigo)!;

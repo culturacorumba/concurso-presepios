@@ -27,7 +27,8 @@ export function PainelResultados() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         {CATEGORIAS.map((cat) => {
-          const lista = classificar(ap.presepios, cat, ap.totalParticipacoes);
+          const lista = classificar(ap.presepios, cat);
+          const branco = ap.totalParticipacoes - lista.reduce((s, p) => s + p.votos, 0);
           return (
             <Cartao key={cat} titulo={NOME_CATEGORIA[cat]}>
               <table className="w-full text-left text-[0.95rem]">
@@ -58,6 +59,9 @@ export function PainelResultados() {
                   ))}
                 </tbody>
               </table>
+              <p className="mt-3 text-[0.9rem] text-tinta-suave">
+                Não votaram nesta categoria: <strong className="text-oliva-escuro tabular-nums">{formatarNumero(branco)}</strong> · percentual sobre os votos da categoria
+              </p>
             </Cartao>
           );
         })}

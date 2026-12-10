@@ -363,8 +363,12 @@ function registrar(voto, tradicional, tematico, tablet) {
     var v = validarVoto(lerConfigBruta(), voto, tablet);
     if (v.problema) return v.dia ? { resultado: v.problema, dia: v.dia } : { resultado: v.problema };
     var presepios = lerPresepios();
-    var okT = presepios.some(function (p) { return p.id === tradicional && p.categoria === 'tradicional'; });
-    var okM = presepios.some(function (p) { return p.id === tematico && p.categoria === 'tematico'; });
+    // "nenhum" (ou vazio) = a pessoa preferiu não votar naquela categoria; grava a célula em branco.
+    tradicional = (tradicional === 'nenhum' || !tradicional) ? '' : String(tradicional);
+    tematico = (tematico === 'nenhum' || !tematico) ? '' : String(tematico);
+    if (!tradicional && !tematico) return { resultado: 'voto_invalido' };
+    var okT = !tradicional || presepios.some(function (p) { return p.id === tradicional && p.categoria === 'tradicional'; });
+    var okM = !tematico || presepios.some(function (p) { return p.id === tematico && p.categoria === 'tematico'; });
     if (!okT || !okM) return { resultado: 'voto_invalido' };
     var agora = new Date().toISOString();
     aba(ABA_PARTICIPACOES).appendRow([agora, v.codigo, v.registro.dia, tradicional, tematico]);
@@ -458,8 +462,8 @@ function contagem() {
   var votos = {};
   var linhas = n > 0 ? a.getRange(2, 1, n, 5).getValues() : [];
   linhas.forEach(function (l) {
-    votos[l[3]] = (votos[l[3]] || 0) + 1;
-    votos[l[4]] = (votos[l[4]] || 0) + 1;
+    if (l[3]) votos[l[3]] = (votos[l[3]] || 0) + 1;
+    if (l[4]) votos[l[4]] = (votos[l[4]] || 0) + 1;
   });
   return {
     totalParticipacoes: linhas.length,
