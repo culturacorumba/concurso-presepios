@@ -74,7 +74,9 @@ export type ProblemaCodigo =
   | "tablet_nao_autorizado"
   | "codigo_inexistente"
   | "codigo_usado"
-  | "codigo_outro_dia";
+  | "codigo_outro_dia"
+  | "cpf_invalido"
+  | "cpf_usado";
 
 export interface ResultadoVerificacao {
   resultado: "ok" | ProblemaCodigo;

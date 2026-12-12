@@ -4,10 +4,12 @@
  * Backend em Google Planilha (Apps Script)
  *
  * O site (GitHub Pages) envia tudo para este script. Aqui ficam as regras:
- *   - votação por CÓDIGO DE VOTAÇÃO de uso único (8 números), impresso em
- *     cartões entregues pela equipe no estande — adultos e crianças;
- *   - cada código vale uma única vez e só no dia para o qual foi gerado;
- *   - cada participação = um voto Tradicional + um Temático, gravados juntos;
+ *   - votação por CPF: um voto por pessoa (edital 016/2026, item 14);
+ *   - o CPF NÃO é gravado: a planilha guarda só um identificador cifrado
+ *     (HMAC com o SEGREDO do script), que serve para barrar o segundo voto;
+ *   - os votos feitos com cartões de código (10 e 11/12) continuam valendo e
+ *     ficam na mesma aba Participacoes;
+ *   - cada participação = um voto Tradicional e/ou um Temático, gravados juntos;
  *   - votos só no período (e horário diário, se configurado);
  *   - com "código da exposição" ativo, só os tablets configurados votam;
  *   - painel só com a senha da organização.
@@ -331,22 +333,44 @@ function buscarCodigo(codigo) {
   return { linha: linha, dia: String(v[1]), usadoEm: String(v[2] || '') };
 }
 
+/** Confere os dígitos verificadores do CPF. */
+function cpfValido(cpf) {
+  if (!/^\d{11}$/.test(cpf) || /^(\d)\1{10}$/.test(cpf)) return false;
+  for (var t = 9; t < 11; t++) {
+    var soma = 0;
+    for (var i = 0; i < t; i++) soma += Number(cpf.charAt(i)) * (t + 1 - i);
+    var dv = ((soma * 10) % 11) % 10;
+    if (dv !== Number(cpf.charAt(t))) return false;
+  }
+  return true;
+}
+
+/** Identificador irreversível do CPF (o número em si nunca vai para a planilha). */
+function identificadorCpf(cpf) {
+  return 'cpf-' + hmacHex('cpf:' + cpf).slice(0, 32);
+}
+
+function jaVotou(identificador) {
+  var a = aba(ABA_PARTICIPACOES);
+  var n = a.getLastRow() - 1;
+  if (n < 1) return false;
+  return Boolean(a.getRange(2, 2, n, 1).createTextFinder(identificador).matchEntireCell(true).findNext());
+}
+
 /**
- * Confere período, tablet e código de votação.
- * Retorna { problema } ou { ok: true, registro }.
- * Problemas: fora_do_periodo | tablet_nao_autorizado | codigo_inexistente | codigo_usado | codigo_outro_dia
+ * Confere período, tablet e CPF.
+ * Retorna { problema } ou { ok: true, codigo }.
+ * Problemas: fora_do_periodo | tablet_nao_autorizado | cpf_invalido | cpf_usado
  */
 function validarVoto(c, voto, tablet) {
   if (situacao(c) !== 'aberta') return { problema: 'fora_do_periodo' };
   var chave = String(c.codigo_presencial || '').trim().toUpperCase();
   if (chave && String(tablet || '').trim().toUpperCase() !== chave) return { problema: 'tablet_nao_autorizado' };
-  var codigo = somenteDigitos(voto);
-  if (codigo.length !== 8) return { problema: 'codigo_inexistente' };
-  var r = buscarCodigo(codigo);
-  if (!r) return { problema: 'codigo_inexistente' };
-  if (r.usadoEm) return { problema: 'codigo_usado' };
-  if (r.dia && r.dia !== hoje()) return { problema: 'codigo_outro_dia', dia: r.dia };
-  return { ok: true, codigo: codigo, registro: r };
+  var cpf = somenteDigitos(voto);
+  if (!cpfValido(cpf)) return { problema: 'cpf_invalido' };
+  var id = identificadorCpf(cpf);
+  if (jaVotou(id)) return { problema: 'cpf_usado' };
+  return { ok: true, codigo: id };
 }
 
 function verificar(voto, tablet) {
@@ -356,7 +380,7 @@ function verificar(voto, tablet) {
 }
 
 function registrar(voto, tradicional, tematico, tablet) {
-  // Uma gravação por vez: impede que o mesmo código seja usado duas vezes em paralelo.
+  // Uma gravação por vez: impede que o mesmo CPF vote duas vezes em paralelo.
   var trava = LockService.getScriptLock();
   if (!trava.tryLock(20000)) falha('ocupado', 'Muitas pessoas votando ao mesmo tempo. Tente novamente.');
   try {
@@ -371,8 +395,7 @@ function registrar(voto, tradicional, tematico, tablet) {
     var okM = !tematico || presepios.some(function (p) { return p.id === tematico && p.categoria === 'tematico'; });
     if (!okT || !okM) return { resultado: 'voto_invalido' };
     var agora = new Date().toISOString();
-    aba(ABA_PARTICIPACOES).appendRow([agora, v.codigo, v.registro.dia, tradicional, tematico]);
-    aba(ABA_CODIGOS).getRange(v.registro.linha, 3).setValue(agora);
+    aba(ABA_PARTICIPACOES).appendRow([agora, v.codigo, 'CPF', tradicional, tematico]);
     SpreadsheetApp.flush();
     return { resultado: 'registrada' };
   } finally {

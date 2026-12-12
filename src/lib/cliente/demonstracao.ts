@@ -1,6 +1,6 @@
 import { configuracaoVazia, mesclarTextos } from "../padroes";
 import { calcularSituacao } from "../situacao";
-import { hojeLocal } from "../tempo";
+import { cpfValido } from "../cpf";
 import { NENHUM, type Configuracao, type ConfiguracaoPublica, type Presepio, type ProblemaCodigo } from "../tipos";
 import type { Api } from "./api";
 
@@ -74,20 +74,15 @@ const ordenar = (l: Presepio[]) => {
   return [...l].sort((a, b) => o[a.categoria] - o[b.categoria] || a.ordem - b.ordem || a.codigo.localeCompare(b.codigo));
 };
 
-function hojeIso() {
-  const h = hojeLocal();
-  return `${h.ano}-${String(h.mes).padStart(2, "0")}-${String(h.dia).padStart(2, "0")}`;
-}
-
-function validar(e: Estado, voto: string, tablet: string | null): { problema: ProblemaCodigo; dia?: string } | { ok: Estado["codigos"][number] } {
+function validar(e: Estado, voto: string, tablet: string | null): { problema: ProblemaCodigo; dia?: string } | { ok: { codigo: string } } {
   const c = e.configuracao;
   if (calcularSituacao(publica(c)) !== "aberta") return { problema: "fora_do_periodo" };
   if (c.codigoPresencial?.trim() && (tablet ?? "").trim().toUpperCase() !== c.codigoPresencial.trim().toUpperCase()) return { problema: "tablet_nao_autorizado" };
-  const r = e.codigos.find((x) => x.codigo === voto.replace(/\D/g, ""));
-  if (!r) return { problema: "codigo_inexistente" };
-  if (r.usadoEm) return { problema: "codigo_usado" };
-  if (r.dia && r.dia !== hojeIso()) return { problema: "codigo_outro_dia", dia: r.dia };
-  return { ok: r };
+  const cpf = voto.replace(/\D/g, "");
+  if (!cpfValido(cpf)) return { problema: "cpf_invalido" };
+  const id = `cpf-demo-${cpf}`; // só na demonstração (fica no próprio navegador)
+  if (e.participacoes.some((p) => p.codigo === id)) return { problema: "cpf_usado" };
+  return { ok: { codigo: id } };
 }
 
 function contar(e: Estado) {
@@ -132,9 +127,7 @@ export function apiDemonstracao(): Api {
       if ((tradicional && !e.presepios.some((p) => p.id === tradicional && p.categoria === "tradicional")) || (tematico && !e.presepios.some((p) => p.id === tematico && p.categoria === "tematico")))
         return { resultado: "voto_invalido" };
       const em = new Date().toISOString();
-      const cod = e.codigos.find((x) => x.codigo === v.ok.codigo)!;
-      cod.usadoEm = em;
-      e.participacoes.push({ codigo: cod.codigo, tradicional, tematico, em });
+      e.participacoes.push({ codigo: v.ok.codigo, tradicional, tematico, em });
       gravar(e);
       return { resultado: "registrada" };
     },

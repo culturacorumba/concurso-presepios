@@ -10,27 +10,19 @@ import { MARCAS_ARQUIVO } from "@/lib/padroes";
 import { horarioCurto, dataPorExtenso, horaCurta } from "@/lib/tempo";
 import type { Categoria, DadosPublicos, Presepio, ProblemaCodigo } from "@/lib/tipos";
 import { NENHUM, NOME_CATEGORIA } from "@/lib/tipos";
+import { cpfValido, mascararCpf, somenteDigitos } from "@/lib/cpf";
 import { Teclado } from "./Teclado";
 
 /**
  * TOTEM DE VOTAÇÃO (tablets no estande)
- * Código do cartão de votação → escolha dos dois presépios na mesma tela → confirmar → volta ao início.
+ * CPF (um voto por pessoa) → escolha dos presépios na mesma tela → confirmar → volta ao início.
  */
 
 const CHAVE_CODIGO = "presepios-2026-codigo-tablet";
 const VOLTA_AUTOMATICA_S = 6;
 const INATIVIDADE_S = 90;
-const DIGITOS = 8;
-
-const somenteDigitos = (v: string) => v.replace(/\D/g, "");
-/** 12345678 → 1234-5678 */
-function mascarar(v: string) {
-  const d = somenteDigitos(v).slice(0, DIGITOS);
-  return d.length > 4 ? `${d.slice(0, 4)}-${d.slice(4)}` : d;
-}
-function diaCurto(iso?: string) {
-  return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "";
-}
+const DIGITOS = 11;
+const mascarar = mascararCpf;
 
 type Tela =
   | { tipo: "cpf" }
@@ -98,7 +90,7 @@ export function Totem() {
 function TotemConectado({ dados, demonstracao, recarregar }: { dados: DadosPublicos; demonstracao: boolean; recarregar: () => void }) {
   const { situacao, configuracao: c, presepios } = dados;
   const [tela, setTela] = useState<Tela>({ tipo: "cpf" });
-  const [cpf, setCpf] = useState(""); // código de votação digitado
+  const [cpf, setCpf] = useState(""); // CPF digitado (só fica na memória do tablet até voltar ao início)
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [escolhas, setEscolhas] = useState<Record<Categoria, string | null>>({ tradicional: null, tematico: null });
@@ -154,14 +146,12 @@ function TotemConectado({ dados, demonstracao, recarregar }: { dados: DadosPubli
   // ------------------------------------------------------------ CPF
   function tratarProblema(r: { resultado: ProblemaCodigo | "voto_invalido"; dia?: string }) {
     switch (r.resultado) {
+      case "cpf_usado":
       case "codigo_usado":
         return setTela({ tipo: "usado" });
-      case "codigo_inexistente":
+      case "cpf_invalido":
         setTela({ tipo: "cpf" });
-        return setErro("Código não encontrado. Confira os números do cartão.");
-      case "codigo_outro_dia":
-        setTela({ tipo: "cpf" });
-        return setErro(`Este cartão vale somente no dia ${diaCurto(r.dia)}.`);
+        return setErro("CPF inválido. Confira os números.");
       case "tablet_nao_autorizado":
         return tratarCodigoInvalido();
       case "fora_do_periodo":
@@ -174,7 +164,8 @@ function TotemConectado({ dados, demonstracao, recarregar }: { dados: DadosPubli
 
   async function continuar() {
     const d = somenteDigitos(cpf);
-    if (d.length < DIGITOS) return setErro(`O código tem ${DIGITOS} números.`);
+    if (d.length < DIGITOS) return setErro("O CPF tem 11 números.");
+    if (!cpfValido(d)) return setErro("CPF inválido. Confira os números.");
     setErro(null);
     setEnviando(true);
     try {
@@ -192,8 +183,13 @@ function TotemConectado({ dados, demonstracao, recarregar }: { dados: DadosPubli
   useEffect(() => {
     if (tela.tipo !== "cpf") return;
     const aoTeclar = (e: KeyboardEvent) => {
-      if (/^\d$/.test(e.key)) setCpf((v) => mascarar(somenteDigitos(v) + e.key));
-      else if (e.key === "Backspace") setCpf((v) => mascarar(somenteDigitos(v).slice(0, -1)));
+      if (/^\d$/.test(e.key)) {
+        setErro(null);
+        setCpf((v) => mascarar(somenteDigitos(v) + e.key));
+      } else if (e.key === "Backspace") {
+        setErro(null);
+        setCpf((v) => mascarar(somenteDigitos(v).slice(0, -1)));
+      }
       else if (e.key === "Enter") document.getElementById("btn-continuar")?.click();
     };
     window.addEventListener("keydown", aoTeclar);
@@ -278,21 +274,21 @@ function TotemConectado({ dados, demonstracao, recarregar }: { dados: DadosPubli
             Votação popular
           </Faixa>
           <p className="mx-auto mt-5 max-w-[26ch] text-[clamp(1.2rem,2.8vh,1.6rem)] leading-snug font-semibold text-oliva-escuro">
-            Digite o código do seu cartão de votação e escolha um presépio de cada categoria.
+            Digite seu CPF e escolha seus presépios favoritos.
           </p>
           <p className="mx-auto mt-4 hidden max-w-[34ch] text-[0.95rem] text-tinta-suave md:landscape:block">{c.textos.avisoPrivacidade}</p>
         </div>
 
         <div className="mx-auto w-full max-w-[26rem]">
-          <p className="mb-2 text-center text-[1.05rem] font-bold uppercase tracking-[0.14em] text-tinta-suave">Código de votação</p>
+          <p className="mb-2 text-center text-[1.05rem] font-bold uppercase tracking-[0.14em] text-tinta-suave">Seu CPF</p>
           <div
             aria-live="polite"
-            aria-label="Código digitado"
+            aria-label="CPF digitado"
             className={`flex h-[clamp(4.2rem,9vh,5.2rem)] items-center justify-center rounded-md border-[3px] bg-papel text-[clamp(1.9rem,4.4vh,2.6rem)] font-extrabold tracking-[0.04em] tabular-nums ${
               erro ? "border-vermelho text-vermelho-escuro" : "border-oliva text-oliva-escuro"
             }`}
           >
-            {cpf || <span className="font-semibold text-tinta-suave/35">0000-0000</span>}
+            {cpf || <span className="font-semibold text-tinta-suave/35">000.000.000-00</span>}
           </div>
           <p role="alert" className="mt-2 min-h-[1.6rem] text-center text-[1.1rem] font-bold text-vermelho-escuro">
             {erro}
@@ -303,7 +299,10 @@ function TotemConectado({ dados, demonstracao, recarregar }: { dados: DadosPubli
               setErro(null);
               setCpf((v) => mascarar(somenteDigitos(v) + d));
             }}
-            aoApagar={() => setCpf((v) => mascarar(somenteDigitos(v).slice(0, -1)))}
+            aoApagar={() => {
+              setErro(null);
+              setCpf((v) => mascarar(somenteDigitos(v).slice(0, -1)));
+            }}
             aoLimpar={() => {
               setCpf("");
               setErro(null);
@@ -353,7 +352,7 @@ function Escolha({
   erro: string | null;
 }) {
   const d = somenteDigitos(cpf);
-  const cpfOculto = `••••-${d.slice(4)}`;
+  const cpfOculto = `•••.•••.•••-${d.slice(9)}`;
   const codigo = (id: string | null) => presepios.find((p) => p.id === id)?.codigo;
   const pronto = Boolean(escolhas.tradicional && escolhas.tematico) && !(escolhas.tradicional === NENHUM && escolhas.tematico === NENHUM);
   const ambosNenhum = escolhas.tradicional === NENHUM && escolhas.tematico === NENHUM;
@@ -361,7 +360,7 @@ function Escolha({
   return (
     <main className="flex min-h-dvh flex-col bg-linho pb-[7.5rem]">
       <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-linha bg-papel/97 px-4 py-2.5 backdrop-blur-sm md:px-6">
-        <p className="text-[0.95rem] font-semibold text-tinta-suave tabular-nums">Cartão {cpfOculto}</p>
+        <p className="text-[0.95rem] font-semibold text-tinta-suave tabular-nums">CPF {cpfOculto}</p>
         <h1 className="hidden text-center text-[clamp(1.05rem,2.4vh,1.35rem)] font-extrabold text-oliva-escuro sm:block">Escolha um presépio de cada categoria</h1>
         <button type="button" onClick={aoCancelar} disabled={enviando} className="rounded-md px-4 py-2.5 text-[0.95rem] font-bold uppercase tracking-wider text-vermelho ring-2 ring-inset ring-vermelho active:bg-vermelho active:text-papel">
           Cancelar
@@ -506,10 +505,10 @@ function TelaFinal({ tela, aoTerminar }: { tela: Extract<Tela, { tipo: "sucesso"
         ) : (
           <>
             <Bordado nome="estrela-vermelha" className="mx-auto mb-4 w-16" />
-            <h1 className="text-[clamp(2rem,5vh,3rem)] leading-tight font-extrabold text-oliva uppercase">Código já utilizado</h1>
+            <h1 className="text-[clamp(2rem,5vh,3rem)] leading-tight font-extrabold text-oliva uppercase">CPF já votou</h1>
             <DivisorEstrela className="mx-auto my-5 max-w-[240px]" />
             <p className="mx-auto max-w-[34ch] text-[clamp(1.15rem,2.6vh,1.45rem)] leading-relaxed text-tinta">
-              Este cartão já foi usado. Cada cartão vale um único voto.
+              Este CPF já foi usado na votação. Cada pessoa vota uma única vez.
             </p>
           </>
         )}

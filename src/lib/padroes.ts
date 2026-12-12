@@ -9,7 +9,7 @@ export const TEXTOS_PADRAO: Textos = {
   intro:
     "A tradição e a criatividade fazem parte da magia do Natal. Conheça os presépios participantes e vote nos seus favoritos!",
   periodoTexto: "",
-  avisoPrivacidade: "Nenhum dado pessoal é pedido. Cada cartão vale um único voto, somente no dia impresso nele.",
+  avisoPrivacidade: "O CPF serve só para garantir um voto por pessoa. O número não fica gravado: a planilha guarda apenas um código cifrado.",
   contatoEmail: "cultura.corumba@corumba.ms.gov.br",
   contatoWhatsapp: "(67) 9933-8351",
   endereco: "Rua Dom Aquino Corrêa, 1019, 2º piso, fundos (prédio do CAC), Centro — Corumbá/MS",
