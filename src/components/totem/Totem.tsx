@@ -91,6 +91,7 @@ function TotemConectado({ dados, demonstracao, recarregar }: { dados: DadosPubli
   const { situacao, configuracao: c, presepios } = dados;
   const [tela, setTela] = useState<Tela>({ tipo: "cpf" });
   const [cpf, setCpf] = useState(""); // CPF digitado (só fica na memória do tablet até voltar ao início)
+  const [sel, setSel] = useState<number | null>(null); // número tocado para correção (posição 0–10)
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [escolhas, setEscolhas] = useState<Record<Categoria, string | null>>({ tradicional: null, tematico: null });
@@ -108,6 +109,7 @@ function TotemConectado({ dados, demonstracao, recarregar }: { dados: DadosPubli
   const reiniciar = useCallback(() => {
     setTela({ tipo: "cpf" });
     setCpf("");
+    setSel(null);
     setErro(null);
     setEscolhas({ tradicional: null, tematico: null });
     setAmpliado(null);
@@ -162,6 +164,24 @@ function TotemConectado({ dados, demonstracao, recarregar }: { dados: DadosPubli
     }
   }
 
+  /** Número digitado: substitui o número tocado ou vai para o fim. */
+  function digitar(n: string) {
+    setErro(null);
+    const d = somenteDigitos(cpf);
+    if (sel !== null && sel < d.length) {
+      setCpf(mascarar(d.slice(0, sel) + n + d.slice(sel + 1)));
+      setSel(null);
+    } else setCpf(mascarar(d + n));
+  }
+  /** Apagar: tira o número tocado ou o último. */
+  function apagar() {
+    setErro(null);
+    const d = somenteDigitos(cpf);
+    if (sel !== null && sel < d.length) setCpf(mascarar(d.slice(0, sel) + d.slice(sel + 1)));
+    else setCpf(mascarar(d.slice(0, -1)));
+    setSel(null);
+  }
+
   async function continuar() {
     const d = somenteDigitos(cpf);
     if (d.length < DIGITOS) return setErro("O CPF tem 11 números.");
@@ -183,18 +203,14 @@ function TotemConectado({ dados, demonstracao, recarregar }: { dados: DadosPubli
   useEffect(() => {
     if (tela.tipo !== "cpf") return;
     const aoTeclar = (e: KeyboardEvent) => {
-      if (/^\d$/.test(e.key)) {
-        setErro(null);
-        setCpf((v) => mascarar(somenteDigitos(v) + e.key));
-      } else if (e.key === "Backspace") {
-        setErro(null);
-        setCpf((v) => mascarar(somenteDigitos(v).slice(0, -1)));
-      }
+      if (/^\d$/.test(e.key)) digitar(e.key);
+      else if (e.key === "Backspace") apagar();
+      else if (e.key === "Escape") setSel(null);
       else if (e.key === "Enter") document.getElementById("btn-continuar")?.click();
     };
     window.addEventListener("keydown", aoTeclar);
     return () => window.removeEventListener("keydown", aoTeclar);
-  }, [tela.tipo]);
+  });
 
   // ------------------------------------------------------------ confirmar
   async function confirmar() {
@@ -288,23 +304,22 @@ function TotemConectado({ dados, demonstracao, recarregar }: { dados: DadosPubli
               erro ? "border-vermelho text-vermelho-escuro" : "border-oliva text-oliva-escuro"
             }`}
           >
-            {cpf || <span className="font-semibold text-tinta-suave/35">000.000.000-00</span>}
+            {cpf ? (
+              <DigitosCpf cpf={cpf} sel={sel} aoTocar={(i) => setSel((s) => (s === i ? null : i))} />
+            ) : (
+              <span className="font-semibold text-tinta-suave/35">000.000.000-00</span>
+            )}
           </div>
-          <p role="alert" className="mt-2 min-h-[1.6rem] text-center text-[1.1rem] font-bold text-vermelho-escuro">
-            {erro}
+          <p role="alert" className={`mt-2 min-h-[1.6rem] text-center ${erro ? "text-[1.1rem] font-bold text-vermelho-escuro" : "text-[1rem] font-semibold text-tinta-suave"}`}>
+            {erro ?? (sel !== null ? "Agora digite o número certo" : cpf ? "Errou um número? Toque nele para corrigir" : "")}
           </p>
           <Teclado
             desabilitado={enviando}
-            aoDigitar={(d) => {
-              setErro(null);
-              setCpf((v) => mascarar(somenteDigitos(v) + d));
-            }}
-            aoApagar={() => {
-              setErro(null);
-              setCpf((v) => mascarar(somenteDigitos(v).slice(0, -1)));
-            }}
+            aoDigitar={digitar}
+            aoApagar={apagar}
             aoLimpar={() => {
               setCpf("");
+              setSel(null);
               setErro(null);
             }}
           />
@@ -586,5 +601,32 @@ function Aviso({ titulo, texto }: { titulo: string; texto: string }) {
       <h1 className="text-2xl font-extrabold text-oliva">{titulo}</h1>
       <p className="mt-3 text-tinta-suave">{texto}</p>
     </div>
+  );
+}
+
+/** CPF mostrado número a número: cada número é tocável para correção. */
+function DigitosCpf({ cpf, sel, aoTocar }: { cpf: string; sel: number | null; aoTocar: (i: number) => void }) {
+  let n = -1;
+  return (
+    <span className="flex items-center">
+      {Array.from(cpf).map((ch, k) => {
+        if (!/\d/.test(ch)) return <span key={k} className="text-tinta-suave/60">{ch}</span>;
+        n += 1;
+        const i = n;
+        const ativo = sel === i;
+        return (
+          <button
+            key={k}
+            type="button"
+            onClick={() => aoTocar(i)}
+            aria-label={`Corrigir o ${i + 1}º número (${ch})`}
+            aria-pressed={ativo}
+            className={`touch-manipulation rounded-[4px] px-[0.08em] py-[0.12em] leading-none ${ativo ? "bg-vermelho text-papel" : "active:bg-linho-escuro"}`}
+          >
+            {ch}
+          </button>
+        );
+      })}
+    </span>
   );
 }
